@@ -1,0 +1,280 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Moonwalker 月亮打卡相機</title>
+  <style>
+    :root {
+      --bg: #080d1a;
+      --gold: #f7d070;
+      --panel: rgba(255, 255, 255, 0.07);
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background: radial-gradient(circle at top, #1b2852, var(--bg) 70%);
+      color: #fff;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 20px 16px 40px;
+    }
+    h1 {
+      margin: 0 0 6px;
+      font-size: 20px;
+      color: var(--gold);
+      letter-spacing: 1px;
+    }
+    p.sub {
+      margin: 0 0 16px;
+      font-size: 13px;
+      color: #cbd5e1;
+      text-align: center;
+    }
+    .stage-wrap {
+      position: relative;
+      width: min(88vw, 380px);
+      aspect-ratio: 1 / 1;
+      border-radius: 50%;
+      overflow: hidden;
+      box-shadow: 0 0 36px rgba(247, 208, 112, 0.45), inset 0 0 24px rgba(0, 0, 0, 0.5);
+      border: 3px solid var(--gold);
+      background: #0d1630;
+    }
+    video, canvas {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+    canvas { display: none; }
+    .controls {
+      margin-top: 18px;
+      width: min(92vw, 400px);
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    input {
+      width: 100%;
+      padding: 11px 14px;
+      border-radius: 10px;
+      border: 1px solid rgba(247, 208, 112, 0.35);
+      background: var(--panel);
+      color: #fff;
+      font-size: 15px;
+      outline: none;
+    }
+    .row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+    button, .file-btn {
+      padding: 12px 14px;
+      border-radius: 12px;
+      border: none;
+      font-size: 15px;
+      font-weight: 700;
+      cursor: pointer;
+      text-align: center;
+      transition: transform 0.12s ease, opacity 0.2s ease;
+    }
+    button:disabled { opacity: 0.55; cursor: not-allowed; }
+    button:active, .file-btn:active { transform: scale(0.97); }
+    .btn-gold { background: var(--gold); color: #0c1424; }
+    .btn-sub { background: rgba(255, 255, 255, 0.14); color: #fff; }
+    .btn-upload { background: #38bdf8; color: #061322; }
+    .file-btn { background: rgba(247, 208, 112, 0.16); color: var(--gold); border: 1px dashed var(--gold); }
+    input[type="file"] { display: none; }
+    #status {
+      margin-top: 10px;
+      font-size: 13px;
+      color: #fde68a;
+      text-align: center;
+      min-height: 20px;
+    }
+  </style>
+</head>
+<body>
+  <h1>🌙 Moonwalker 月亮打卡</h1>
+  <p class="sub">拍下你的睡衣造型，化身夜空中發光的月亮！</p>
+
+  <div class="stage-wrap">
+    <video id="video" autoplay playsinline muted></video>
+    <canvas id="canvas" width="900" height="900"></canvas>
+  </div>
+
+  <div class="controls">
+    <input id="nickname" type="text" maxlength="20" placeholder="輸入你的暱稱（選填，例如：阿明）" />
+    <div class="row">
+      <button class="btn-gold" id="snapBtn" type="button">📸 拍照套框</button>
+      <label class="file-btn" for="pickFile">🖼️ 選相簿</label>
+      <input id="pickFile" type="file" accept="image/*" />
+    </div>
+    <div class="row" id="afterSnapRow" style="display:none;">
+      <button class="btn-sub" id="retakeBtn" type="button">↩️ 重拍</button>
+      <button class="btn-upload" id="uploadBtn" type="button">🚀 上傳互動牆</button>
+    </div>
+    <button class="btn-sub" id="saveBtn" type="button" style="display:none;">💾 下載合成照發限動</button>
+    <div id="status"></div>
+  </div>
+
+  <script>
+    const GAS_WALL_URL = "https://script.google.com/macros/s/AKfycbyDJHS553np9aVXy2oSQ5MgttSxnk98Wl3CHwembXOJwLLomdVXnnv7pyZ22KDVP1DRwQ/exec";
+    const FRAME_OVERLAY_URL = "./moon-frame.png"; // 與 HTML 放同資料夾即可；若放別處請改完整網址
+
+    const video = document.getElementById("video");
+    const canvas = document.getElementById("canvas");
+    const ctx = canvas.getContext("2d");
+    const statusEl = document.getElementById("status");
+    const snapBtn = document.getElementById("snapBtn");
+    const retakeBtn = document.getElementById("retakeBtn");
+    const uploadBtn = document.getElementById("uploadBtn");
+    const saveBtn = document.getElementById("saveBtn");
+    const pickFile = document.getElementById("pickFile");
+    const afterSnapRow = document.getElementById("afterSnapRow");
+
+    const frameImg = new Image();
+    frameImg.crossOrigin = "anonymous";
+    frameImg.src = FRAME_OVERLAY_URL;
+
+    let stream = null;
+    let snappedDataUrl = "";
+
+    async function initCamera() {
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        statusEl.textContent = "目前瀏覽器不支援前鏡頭，請改用「選相簿」或以外部瀏覽器開啟。";
+        return;
+      }
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: "user", width: { ideal: 900 }, height: { ideal: 900 } },
+          audio: false
+        });
+        video.srcObject = stream;
+      } catch (err) {
+        statusEl.textContent = "無法開啟前鏡頭，請改用「選相簿」上傳。";
+      }
+    }
+
+    function drawCroppedSource(source, sw, sh, mirror = false) {
+      const size = canvas.width;
+      ctx.clearRect(0, 0, size, size);
+
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(size / 2, size / 2, size / 2, 0, Math.PI * 2);
+      ctx.clip();
+
+      const side = Math.min(sw, sh);
+      const sx = (sw - side) / 2;
+      const sy = (sh - side) / 2;
+
+      if (mirror) {
+        ctx.translate(size, 0);
+        ctx.scale(-1, 1);
+      }
+      ctx.drawImage(source, sx, sy, side, side, 0, 0, size, size);
+      ctx.restore();
+
+      if (frameImg.complete && frameImg.naturalWidth > 0) {
+        ctx.drawImage(frameImg, 0, 0, size, size);
+      } else {
+        ctx.save();
+        ctx.strokeStyle = "#f7d070";
+        ctx.lineWidth = 22;
+        ctx.beginPath();
+        ctx.arc(size / 2, size / 2, size / 2 - 11, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      snappedDataUrl = canvas.toDataURL("image/jpeg", 0.88);
+      video.style.display = "none";
+      canvas.style.display = "block";
+      snapBtn.style.display = "none";
+      afterSnapRow.style.display = "grid";
+      saveBtn.style.display = "block";
+      uploadBtn.disabled = false;
+    }
+
+    snapBtn.addEventListener("click", () => {
+      if (!video.videoWidth) {
+        statusEl.textContent = "鏡頭尚未就緒，請稍候或改用「選相簿」。";
+        return;
+      }
+      drawCroppedSource(video, video.videoWidth, video.videoHeight, true);
+      statusEl.textContent = "已套用模板，確認後按「上傳互動牆」！";
+    });
+
+    pickFile.addEventListener("change", (e) => {
+      const file = e.target.files && e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        const img = new Image();
+        img.onload = () => {
+          drawCroppedSource(img, img.width, img.height, false);
+          statusEl.textContent = "已載入相簿照片，確認後按「上傳互動牆」！";
+        };
+        img.src = reader.result;
+      };
+      reader.readAsDataURL(file);
+    });
+
+    retakeBtn.addEventListener("click", () => {
+      snappedDataUrl = "";
+      pickFile.value = "";
+      uploadBtn.disabled = false;
+      canvas.style.display = "none";
+      video.style.display = "block";
+      snapBtn.style.display = "block";
+      afterSnapRow.style.display = "none";
+      saveBtn.style.display = "none";
+      statusEl.textContent = "";
+    });
+
+    saveBtn.addEventListener("click", () => {
+      if (!snappedDataUrl) return;
+      const a = document.createElement("a");
+      a.href = snappedDataUrl;
+      a.download = "Moonwalker-2026.jpg";
+      a.click();
+    });
+
+    uploadBtn.addEventListener("click", async () => {
+      if (!snappedDataUrl) return;
+      uploadBtn.disabled = true;
+      statusEl.textContent = "傳送中，準備升空進入夜空...";
+
+      try {
+        const res = await fetch(GAS_WALL_URL, {
+          method: "POST",
+          headers: { "Content-Type": "text/plain;charset=utf-8" },
+          body: JSON.stringify({
+            action: "uploadPhoto",
+            nickname: document.getElementById("nickname").value.trim(),
+            imageBase64: snappedDataUrl
+          })
+        });
+        const data = await res.json();
+        if (data.success) {
+          statusEl.textContent = "✨ 成功！你的月亮已經出現在大螢幕上了！";
+        } else {
+          statusEl.textContent = "上傳失敗：" + (data.message || "請稍後再試");
+          uploadBtn.disabled = false;
+        }
+      } catch (err) {
+        statusEl.textContent = "網路錯誤，請稍後再試。";
+        uploadBtn.disabled = false;
+      }
+    });
+
+    initCamera();
+  </script>
+</body>
+</html>
