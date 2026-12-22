@@ -14,32 +14,37 @@
       background: #060b18;
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
     }
+
+    /* 第 0 層：純星空背景 */
     #bg {
       position: fixed;
       inset: 0;
-      background:
-        radial-gradient(circle at 50% 45%, rgba(247, 208, 112, 0.14), transparent 55%),
-        url("./wall-bg.jpg") center / cover no-repeat;
-      filter: brightness(0.92);
+      background: #060b18 url("./wall-bg.jpg?v=2") center / cover no-repeat;
+      filter: brightness(0.95);
       z-index: 0;
     }
+
+    /* 第 1 層：漂浮頭像（在 words.png 後方） */
     #sky {
       position: fixed;
       inset: 0;
       z-index: 1;
       pointer-events: none;
     }
+
     .moon-node {
       position: absolute;
       border-radius: 50%;
       overflow: hidden;
-      border: 2px solid rgba(255, 236, 179, 0.85);
+      border: 2px solid rgba(255, 236, 179, 0.88);
       box-shadow:
-        0 0 18px rgba(247, 208, 112, 0.55),
-        0 0 42px rgba(247, 208, 112, 0.25);
+        0 0 18px rgba(247, 208, 112, 0.52),
+        0 0 38px rgba(247, 208, 112, 0.24);
       transform: translate(-50%, -50%);
-      animation: floatDrift var(--dur, 18s) ease-in-out infinite alternate;
-      transition: opacity 0.6s ease;
+      animation:
+        floatDrift var(--dur, 18s) ease-in-out infinite alternate,
+        moonFadeIn 0.8s ease both;
+      will-change: transform, opacity;
     }
     .moon-node img {
       width: 100%;
@@ -54,38 +59,100 @@
       font-size: 12px;
       color: #fff;
       text-align: center;
-      background: linear-gradient(transparent, rgba(6, 11, 24, 0.85));
+      background: linear-gradient(transparent, rgba(6, 11, 24, 0.88));
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
     }
+
+    @keyframes moonFadeIn {
+      from { opacity: 0; }
+      to   { opacity: 0.96; }
+    }
     @keyframes floatDrift {
       0%   { transform: translate(-50%, -50%) translate(0px, 0px) scale(1); }
-      50%  { transform: translate(-50%, -50%) translate(var(--dx, 22px), var(--dy, -26px)) scale(1.06); }
-      100% { transform: translate(-50%, -50%) translate(calc(var(--dx, 22px) * -0.7), calc(var(--dy, -26px) * 0.7)) scale(0.97); }
+      50%  { transform: translate(-50%, -50%) translate(var(--dx, 24px), var(--dy, -26px)) scale(1.06); }
+      100% { transform: translate(-50%, -50%) translate(calc(var(--dx, 24px) * -0.75), calc(var(--dy, -26px) * 0.75)) scale(0.96); }
     }
+
+    /* 第 2 層：去背第一層資訊圖（words.png） */
+    #words {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      object-position: center;
+      z-index: 2;
+      pointer-events: none;
+      /* 淡暗陰影讓頭像飄到字後方時文字仍清晰；不需要可刪除此行 */
+      filter: drop-shadow(0 2px 10px rgba(4, 8, 20, 0.65));
+    }
+
+    /* 第 3 層：左上角提示膠囊（按 H 隱藏/顯示） */
+    .hud {
+      position: fixed;
+      top: 16px;
+      left: 20px;
+      z-index: 3;
+      padding: 7px 14px;
+      border-radius: 999px;
+      background: rgba(6, 11, 24, 0.58);
+      border: 1px solid rgba(247, 208, 112, 0.35);
+      color: rgba(255, 248, 220, 0.94);
+      font-size: 13px;
+      letter-spacing: 0.6px;
+      backdrop-filter: blur(4px);
+    }
+    .hud.hidden { display: none; }
+
+    /* 第 10 層：最上層中央登場特寫（顯示 2~3 秒） */
     #spotlight {
       position: fixed;
       inset: 0;
       z-index: 10;
-      display: none;
+      display: flex;
       align-items: center;
       justify-content: center;
-      background: rgba(5, 9, 20, 0.68);
+      background: rgba(5, 9, 20, 0.62);
       backdrop-filter: blur(4px);
+      opacity: 0;
+      visibility: hidden;
+      pointer-events: none;
+      transition: opacity 0.35s ease, visibility 0.35s ease;
     }
-    #spotlight.show { display: flex; }
+    #spotlight.show {
+      opacity: 1;
+      visibility: visible;
+    }
+    #spotlight.leaving {
+      opacity: 0;
+      visibility: visible;
+    }
+
     .spot-card {
-      width: min(44vh, 420px);
+      position: relative;
+      width: min(46vh, 420px);
       aspect-ratio: 1 / 1;
       border-radius: 50%;
       overflow: hidden;
       border: 5px solid #f7d070;
-      box-shadow: 0 0 60px rgba(247, 208, 112, 0.9);
-      position: relative;
-      animation: popIn 0.45s cubic-bezier(0.2, 1.3, 0.4, 1);
+      box-shadow: 0 0 64px rgba(247, 208, 112, 0.9);
+      transform: scale(0.45);
+      opacity: 0;
     }
-    .spot-card img { width: 100%; height: 100%; object-fit: cover; }
+    #spotlight.show .spot-card {
+      animation: spotIn 0.42s cubic-bezier(0.2, 1.28, 0.4, 1) forwards;
+    }
+    #spotlight.leaving .spot-card {
+      animation: spotOut 0.4s ease-in forwards;
+    }
+    .spot-card img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
     .spot-name {
       position: absolute;
       left: 0; right: 0; bottom: 10%;
@@ -93,28 +160,28 @@
       font-size: 22px;
       font-weight: 700;
       color: #fff;
-      text-shadow: 0 2px 12px #000;
+      text-shadow: 0 2px 12px rgba(0, 0, 0, 0.9);
+      padding: 0 18px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
     }
-    @keyframes popIn {
+
+    @keyframes spotIn {
       from { transform: scale(0.45); opacity: 0; }
       to   { transform: scale(1); opacity: 1; }
     }
-    .hud {
-      position: fixed;
-      left: 24px;
-      bottom: 20px;
-      z-index: 5;
-      color: rgba(255, 248, 220, 0.9);
-      font-size: 16px;
-      letter-spacing: 1px;
-      text-shadow: 0 2px 10px rgba(0, 0, 0, 0.8);
+    @keyframes spotOut {
+      from { transform: scale(1); opacity: 1; }
+      to   { transform: scale(0.32); opacity: 0; }
     }
   </style>
 </head>
 <body>
   <div id="bg"></div>
   <div id="sky"></div>
-  <div class="hud">🌙 2026 NCKUBDC Moonwalker ｜ 掃碼自拍，讓你的月亮升空</div>
+  <img id="words" src="./words.png?v=2" alt="活動資訊" />
+  <div class="hud" id="hud">🌙 掃碼自拍，讓你的月亮升空</div>
 
   <div id="spotlight">
     <div class="spot-card">
@@ -127,22 +194,41 @@
     const GAS_WALL_URL = "https://script.google.com/macros/s/AKfycbyDJHS553np9aVXy2oSQ5MgttSxnk98Wl3CHwembXOJwLLomdVXnnv7pyZ22KDVP1DRwQ/exec";
     const POLL_MS = 5000;
     const MAX_VISIBLE = 36;
+    const SPOTLIGHT_HOLD_MS = 2600; // 中央停留約 2.6 秒（含淡出共約 3 秒）
+    const SPOTLIGHT_OUT_MS = 400;
 
     const sky = document.getElementById("sky");
+    const hud = document.getElementById("hud");
     const spotlight = document.getElementById("spotlight");
     const spotImg = document.getElementById("spotImg");
     const spotName = document.getElementById("spotName");
 
     const seenIds = new Set();
     const nodeMap = new Map();
+    const spotlightQueue = [];
+    let currentActiveIds = new Set();
     let isFirstLoad = true;
-    let spotlightTimer = null;
+    let isSpotlighting = false;
+    let currentSpotlightId = null;
+    let latestPhoto = null;
+
+    // 快捷鍵：H 隱藏/顯示提示；T 用最新照片預覽中央登場動畫
+    window.addEventListener("keydown", (e) => {
+      const k = e.key.toLowerCase();
+      if (k === "h") hud.classList.toggle("hidden");
+      if (k === "t" && latestPhoto && !isSpotlighting) {
+        runSpotlight(latestPhoto, true);
+      }
+    });
 
     function createMoonNode(photo) {
-      const size = Math.round(92 + Math.random() * 88);
-      const x = 10 + Math.random() * 80;
-      const y = 14 + Math.random() * 70;
-      const dx = (Math.random() > 0.5 ? 1 : -1) * (16 + Math.random() * 28) + "px";
+      if (nodeMap.has(photo.id)) return;
+      const base = Math.max(88, Math.min(168, window.innerWidth * 0.095));
+      const size = Math.round(base * (0.78 + Math.random() * 0.44));
+      // 讓頭像分佈在整片星空區，稍微避開最底部樹林/湖面邊緣
+      const x = 7 + Math.random() * 86;
+      const y = 9 + Math.random() * 68;
+      const dx = (Math.random() > 0.5 ? 1 : -1) * (18 + Math.random() * 34) + "px";
       const dy = (Math.random() > 0.5 ? 1 : -1) * (16 + Math.random() * 28) + "px";
       const dur = (14 + Math.random() * 14).toFixed(1) + "s";
 
@@ -174,14 +260,59 @@
       nodeMap.set(photo.id, el);
     }
 
-    function triggerSpotlight(photo) {
+    function preloadImage(url, timeoutMs = 1500) {
+      return new Promise((resolve) => {
+        const img = new Image();
+        const timer = setTimeout(() => resolve(true), timeoutMs);
+        img.onload = () => { clearTimeout(timer); resolve(true); };
+        img.onerror = () => { clearTimeout(timer); resolve(false); };
+        img.src = url;
+      });
+    }
+
+    async function runSpotlight(photo, isTest = false) {
+      isSpotlighting = true;
+      currentSpotlightId = isTest ? null : photo.id;
+
+      const ok = await preloadImage(photo.url);
+      if (!ok || (!isTest && !currentActiveIds.has(photo.id))) {
+        isSpotlighting = false;
+        currentSpotlightId = null;
+        processSpotlightQueue();
+        return;
+      }
+
       spotImg.src = photo.url;
       spotName.textContent = `✨ ${photo.nickname || "夢醒者"} 加入夜空`;
+      spotlight.classList.remove("leaving");
+      // 重新觸發 CSS 進場動畫
+      void spotlight.offsetWidth;
       spotlight.classList.add("show");
-      clearTimeout(spotlightTimer);
-      spotlightTimer = setTimeout(() => {
-        spotlight.classList.remove("show");
-      }, 3200);
+
+      setTimeout(() => {
+        // 特寫開始退場時，同步把頭像放進 words.png 後方的 #sky 開始飄浮
+        if (!isTest && currentActiveIds.has(photo.id)) {
+          createMoonNode(photo);
+        }
+        spotlight.classList.add("leaving");
+
+        setTimeout(() => {
+          spotlight.classList.remove("show", "leaving");
+          isSpotlighting = false;
+          currentSpotlightId = null;
+          processSpotlightQueue();
+        }, SPOTLIGHT_OUT_MS);
+      }, SPOTLIGHT_HOLD_MS);
+    }
+
+    function processSpotlightQueue() {
+      if (isSpotlighting || spotlightQueue.length === 0) return;
+      const next = spotlightQueue.shift();
+      if (!currentActiveIds.has(next.id)) {
+        processSpotlightQueue();
+        return;
+      }
+      runSpotlight(next, false);
     }
 
     async function pollWall() {
@@ -190,33 +321,43 @@
         const data = await res.json();
         if (!data.success || !Array.isArray(data.photos)) return;
 
-        // 只取最新 MAX_VISIBLE 張同步顯示，避免超過上限時來回重繪
         const visiblePhotos = data.photos.slice(-MAX_VISIBLE);
-        const activeIds = new Set(visiblePhotos.map(p => p.id));
+        const activeIds = new Set(visiblePhotos.map((p) => p.id));
+        currentActiveIds = activeIds;
+        if (visiblePhotos.length > 0) {
+          latestPhoto = visiblePhotos[visiblePhotos.length - 1];
+        }
 
-        // 同步移除已改為「隱藏」或超出上限的月亮節點
+        // 同步移除已在試算表改為「隱藏」或超出上限的頭像
         for (const [id, el] of nodeMap.entries()) {
           if (!activeIds.has(id)) {
             el.remove();
             nodeMap.delete(id);
           }
         }
+        for (let i = spotlightQueue.length - 1; i >= 0; i--) {
+          if (!activeIds.has(spotlightQueue[i].id)) spotlightQueue.splice(i, 1);
+        }
 
-        const newOnes = [];
         for (const p of visiblePhotos) {
-          if (!nodeMap.has(p.id)) {
+          if (isFirstLoad) {
+            seenIds.add(p.id);
+            createMoonNode(p);
+          } else if (!seenIds.has(p.id)) {
+            // 新上傳：先排隊在最上層中央顯示 2~3 秒，結束後才進入後方 #sky
+            seenIds.add(p.id);
+            spotlightQueue.push(p);
+          } else if (
+            !nodeMap.has(p.id) &&
+            currentSpotlightId !== p.id &&
+            !spotlightQueue.some((q) => q.id === p.id)
+          ) {
             createMoonNode(p);
           }
-          if (!seenIds.has(p.id)) {
-            seenIds.add(p.id);
-            newOnes.push(p);
-          }
         }
 
-        if (!isFirstLoad && newOnes.length > 0) {
-          triggerSpotlight(newOnes[newOnes.length - 1]);
-        }
         isFirstLoad = false;
+        processSpotlightQueue();
       } catch (err) {
         // 輪詢失敗時靜默略過，下一輪再試
       }
