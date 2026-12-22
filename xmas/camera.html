@@ -13,14 +13,14 @@
     * { box-sizing: border-box; }
     body {
       margin: 0;
-      min-height: 100vh;
+      min-height: 100dvh;
       background: radial-gradient(circle at top, #1b2852, var(--bg) 70%);
       color: #fff;
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
       display: flex;
       flex-direction: column;
       align-items: center;
-      padding: 20px 16px 40px;
+      padding: 16px 16px 32px;
     }
     h1 {
       margin: 0 0 6px;
@@ -29,54 +29,49 @@
       letter-spacing: 1px;
     }
     p.sub {
-      margin: 0 0 16px;
+      margin: 0 0 14px;
       font-size: 13px;
       color: #cbd5e1;
       text-align: center;
     }
-    /* 把發光陰影與 video 裁切層分離，減少每幀重繪負擔 */
-    .stage-shell {
-      position: relative;
-      width: min(88vw, 380px);
-      aspect-ratio: 1 / 1;
-      border-radius: 50%;
-      box-shadow: 0 0 28px rgba(247, 208, 112, 0.4);
-    }
     .stage-wrap {
+      --stage-size: min(82vw, 340px);
       position: relative;
-      width: 100%;
-      height: 100%;
+      width: var(--stage-size);
+      height: var(--stage-size);
+      flex: 0 0 var(--stage-size);
       border-radius: 50%;
       overflow: hidden;
+      box-shadow: 0 0 36px rgba(247, 208, 112, 0.45), inset 0 0 24px rgba(0, 0, 0, 0.5);
       border: 3px solid var(--gold);
       background: #0d1630;
-      transform: translateZ(0);
     }
-    video, canvas {
-      width: 100%;
-      height: 100%;
-      object-fit: cover;
-      display: block;
-    }
-    /* 預覽鏡像與獨立合成層，並對齊拍照後的鏡像結果 */
-    #video {
-      transform: translateZ(0) scaleX(-1);
-      will-change: transform;
-    }
-    #canvas { display: none; }
-    /* 即時預覽透明圓形相框 */
-    #framePreview {
+    video, canvas, .frame-overlay {
       position: absolute;
       inset: 0;
       width: 100%;
       height: 100%;
+      display: block;
+    }
+    video, canvas {
+      object-fit: cover;
+      object-position: center;
+    }
+    video {
+      transform: scaleX(-1);
+      z-index: 1;
+    }
+    canvas {
+      display: none;
+      z-index: 2;
+    }
+    .frame-overlay {
       object-fit: contain;
       pointer-events: none;
-      z-index: 2;
-      display: none;
+      z-index: 3;
     }
     .controls {
-      margin-top: 18px;
+      margin-top: 16px;
       width: min(92vw, 400px);
       display: flex;
       flex-direction: column;
@@ -115,7 +110,7 @@
     .file-btn { background: rgba(247, 208, 112, 0.16); color: var(--gold); border: 1px dashed var(--gold); }
     input[type="file"] { display: none; }
     #status {
-      margin-top: 10px;
+      margin-top: 6px;
       font-size: 13px;
       color: #fde68a;
       text-align: center;
@@ -127,12 +122,10 @@
   <h1>🌙 Moonwalker 月亮打卡</h1>
   <p class="sub">拍下你的睡衣造型，化身夜空中發光的月亮！</p>
 
-  <div class="stage-shell">
-    <div class="stage-wrap">
-      <video id="video" autoplay playsinline webkit-playsinline muted></video>
-      <canvas id="canvas" width="900" height="900"></canvas>
-      <img id="framePreview" alt="" />
-    </div>
+  <div class="stage-wrap">
+    <video id="video" autoplay playsinline muted></video>
+    <canvas id="canvas" width="900" height="900"></canvas>
+    <img id="frameOverlay" class="frame-overlay" src="./moon-frame.png" alt="" onerror="this.style.display='none';" />
   </div>
 
   <div class="controls">
@@ -152,12 +145,12 @@
 
   <script>
     const GAS_WALL_URL = "https://script.google.com/macros/s/AKfycbyDJHS553np9aVXy2oSQ5MgttSxnk98Wl3CHwembXOJwLLomdVXnnv7pyZ22KDVP1DRwQ/exec";
-    const FRAME_OVERLAY_URL = "./moon-frame.png?v=1";
+    const FRAME_OVERLAY_URL = "./moon-frame.png";
 
     const video = document.getElementById("video");
     const canvas = document.getElementById("canvas");
     const ctx = canvas.getContext("2d");
-    const framePreview = document.getElementById("framePreview");
+    const frameOverlay = document.getElementById("frameOverlay");
     const statusEl = document.getElementById("status");
     const snapBtn = document.getElementById("snapBtn");
     const retakeBtn = document.getElementById("retakeBtn");
@@ -168,64 +161,26 @@
 
     const frameImg = new Image();
     frameImg.crossOrigin = "anonymous";
-    let hasFrame = false;
-
-    frameImg.onload = () => {
-      hasFrame = frameImg.naturalWidth > 0;
-      if (hasFrame) {
-        framePreview.src = FRAME_OVERLAY_URL;
-        if (video.style.display !== "none") {
-          framePreview.style.display = "block";
-        }
-      }
-    };
-    frameImg.onerror = () => {
-      hasFrame = false;
-      framePreview.style.display = "none";
-    };
     frameImg.src = FRAME_OVERLAY_URL;
 
     let stream = null;
     let snappedDataUrl = "";
-
-    function stopCamera() {
-      if (stream) {
-        stream.getTracks().forEach((t) => t.stop());
-        stream = null;
-      }
-    }
 
     async function initCamera() {
       if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
         statusEl.textContent = "目前瀏覽器不支援前鏡頭，請改用「選相簿」或以外部瀏覽器開啟。";
         return;
       }
-      stopCamera();
       try {
         stream = await navigator.mediaDevices.getUserMedia({
-          video: {
-            facingMode: "user",
-            width: { ideal: 1280 },
-            height: { ideal: 720 },
-            frameRate: { ideal: 30, max: 30 }
-          },
+          video: { facingMode: "user", width: { ideal: 900 }, height: { ideal: 900 } },
           audio: false
         });
+        video.srcObject = stream;
       } catch (err) {
-        try {
-          stream = await navigator.mediaDevices.getUserMedia({
-            video: { facingMode: "user" },
-            audio: false
-          });
-        } catch (fallbackErr) {
-          statusEl.textContent = "無法開啟前鏡頭，請改用「選相簿」上傳。";
-          return;
-        }
+        statusEl.textContent = "無法開啟前鏡頭，請改用「選相簿」上傳。";
       }
-      video.srcObject = stream;
     }
-
-    window.addEventListener("pagehide", stopCamera);
 
     function drawCroppedSource(source, sw, sh, mirror = false) {
       const size = canvas.width;
@@ -247,7 +202,7 @@
       ctx.drawImage(source, sx, sy, side, side, 0, 0, size, size);
       ctx.restore();
 
-      if (hasFrame && frameImg.complete && frameImg.naturalWidth > 0) {
+      if (frameImg.complete && frameImg.naturalWidth > 0) {
         ctx.drawImage(frameImg, 0, 0, size, size);
       } else {
         ctx.save();
@@ -261,7 +216,7 @@
 
       snappedDataUrl = canvas.toDataURL("image/jpeg", 0.88);
       video.style.display = "none";
-      framePreview.style.display = "none";
+      frameOverlay.style.display = "none"; // 改顯示已合成好的 canvas，避免重複疊框
       canvas.style.display = "block";
       snapBtn.style.display = "none";
       afterSnapRow.style.display = "grid";
@@ -299,7 +254,7 @@
       uploadBtn.disabled = false;
       canvas.style.display = "none";
       video.style.display = "block";
-      if (hasFrame) framePreview.style.display = "block";
+      if (frameImg.naturalWidth > 0) frameOverlay.style.display = "block";
       snapBtn.style.display = "block";
       afterSnapRow.style.display = "none";
       saveBtn.style.display = "none";
