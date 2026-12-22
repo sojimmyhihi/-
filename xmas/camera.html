@@ -35,15 +35,15 @@
       text-align: center;
     }
     .stage-wrap {
-      --stage-size: min(82vw, 340px);
+      --stage-size: min(86vw, 350px);
       position: relative;
       width: var(--stage-size);
       height: var(--stage-size);
-      flex: 0 0 var(--stage-size);
-      border-radius: 50%;
+      flex: 0 0 auto;
+      border-radius: 16px;
       overflow: hidden;
-      box-shadow: 0 0 36px rgba(247, 208, 112, 0.45), inset 0 0 24px rgba(0, 0, 0, 0.5);
-      border: 3px solid var(--gold);
+      box-shadow: 0 0 28px rgba(247, 208, 112, 0.35);
+      border: 2px solid rgba(247, 208, 112, 0.45);
       background: #0d1630;
     }
     video, canvas, .frame-overlay {
@@ -122,7 +122,7 @@
   <h1>🌙 Moonwalker 月亮打卡</h1>
   <p class="sub">拍下你的睡衣造型，化身夜空中發光的月亮！</p>
 
-  <div class="stage-wrap">
+  <div class="stage-wrap" id="stageWrap">
     <video id="video" autoplay playsinline muted></video>
     <canvas id="canvas" width="900" height="900"></canvas>
     <img id="frameOverlay" class="frame-overlay" src="./moon-frame.png" alt="" onerror="this.style.display='none';" />
@@ -147,6 +147,7 @@
     const GAS_WALL_URL = "https://script.google.com/macros/s/AKfycbyDJHS553np9aVXy2oSQ5MgttSxnk98Wl3CHwembXOJwLLomdVXnnv7pyZ22KDVP1DRwQ/exec";
     const FRAME_OVERLAY_URL = "./moon-frame.png";
 
+    const stageWrap = document.getElementById("stageWrap");
     const video = document.getElementById("video");
     const canvas = document.getElementById("canvas");
     const ctx = canvas.getContext("2d");
@@ -161,7 +162,22 @@
 
     const frameImg = new Image();
     frameImg.crossOrigin = "anonymous";
+
+    function syncFrameAspect(img) {
+      if (!img.naturalWidth || !img.naturalHeight) return;
+      const ratio = img.naturalWidth / img.naturalHeight;
+      if (Math.abs(ratio - 1) > 0.02) {
+        stageWrap.style.height = `calc(var(--stage-size) / ${ratio.toFixed(4)})`;
+        canvas.width = 900;
+        canvas.height = Math.round(900 / ratio);
+      }
+    }
+
+    frameImg.onload = () => syncFrameAspect(frameImg);
     frameImg.src = FRAME_OVERLAY_URL;
+    if (frameImg.complete && frameImg.naturalWidth > 0) {
+      syncFrameAspect(frameImg);
+    }
 
     let stream = null;
     let snappedDataUrl = "";
@@ -183,40 +199,44 @@
     }
 
     function drawCroppedSource(source, sw, sh, mirror = false) {
-      const size = canvas.width;
-      ctx.clearRect(0, 0, size, size);
+      const cw = canvas.width;
+      const ch = canvas.height;
+      ctx.clearRect(0, 0, cw, ch);
+
+      const canvasRatio = cw / ch;
+      const srcRatio = sw / sh;
+      let sx = 0, sy = 0, cropW = sw, cropH = sh;
+      if (srcRatio > canvasRatio) {
+        cropW = sh * canvasRatio;
+        sx = (sw - cropW) / 2;
+      } else {
+        cropH = sw / canvasRatio;
+        sy = (sh - cropH) / 2;
+      }
 
       ctx.save();
-      ctx.beginPath();
-      ctx.arc(size / 2, size / 2, size / 2, 0, Math.PI * 2);
-      ctx.clip();
-
-      const side = Math.min(sw, sh);
-      const sx = (sw - side) / 2;
-      const sy = (sh - side) / 2;
-
       if (mirror) {
-        ctx.translate(size, 0);
+        ctx.translate(cw, 0);
         ctx.scale(-1, 1);
       }
-      ctx.drawImage(source, sx, sy, side, side, 0, 0, size, size);
+      ctx.drawImage(source, sx, sy, cropW, cropH, 0, 0, cw, ch);
       ctx.restore();
 
       if (frameImg.complete && frameImg.naturalWidth > 0) {
-        ctx.drawImage(frameImg, 0, 0, size, size);
+        ctx.drawImage(frameImg, 0, 0, cw, ch);
       } else {
         ctx.save();
         ctx.strokeStyle = "#f7d070";
         ctx.lineWidth = 22;
         ctx.beginPath();
-        ctx.arc(size / 2, size / 2, size / 2 - 11, 0, Math.PI * 2);
+        ctx.arc(cw / 2, ch / 2, Math.min(cw, ch) / 2 - 11, 0, Math.PI * 2);
         ctx.stroke();
         ctx.restore();
       }
 
       snappedDataUrl = canvas.toDataURL("image/jpeg", 0.88);
       video.style.display = "none";
-      frameOverlay.style.display = "none"; // 改顯示已合成好的 canvas，避免重複疊框
+      frameOverlay.style.display = "none";
       canvas.style.display = "block";
       snapBtn.style.display = "none";
       afterSnapRow.style.display = "grid";
