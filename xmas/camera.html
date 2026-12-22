@@ -20,30 +20,33 @@
       display: flex;
       flex-direction: column;
       align-items: center;
-      padding: 16px 16px 32px;
+      padding: 14px 0 32px;
     }
     h1 {
       margin: 0 0 6px;
+      padding: 0 16px;
       font-size: 20px;
       color: var(--gold);
       letter-spacing: 1px;
+      text-align: center;
     }
     p.sub {
-      margin: 0 0 14px;
+      margin: 0 0 12px;
+      padding: 0 16px;
       font-size: 13px;
       color: #cbd5e1;
       text-align: center;
     }
     .stage-wrap {
-      --stage-size: min(86vw, 350px);
+      --stage-size: min(100vw, 520px);
       position: relative;
       width: var(--stage-size);
       height: var(--stage-size);
       flex: 0 0 auto;
-      border-radius: 16px;
+      border-radius: 0;
       overflow: hidden;
-      box-shadow: 0 0 28px rgba(247, 208, 112, 0.35);
-      border: 2px solid rgba(247, 208, 112, 0.45);
+      border: none;
+      box-shadow: 0 4px 28px rgba(0, 0, 0, 0.45);
       background: #0d1630;
     }
     video, canvas, .frame-overlay {
@@ -64,6 +67,11 @@
     canvas {
       display: none;
       z-index: 2;
+      touch-action: none;
+      cursor: grab;
+    }
+    canvas:active {
+      cursor: grabbing;
     }
     .frame-overlay {
       object-fit: contain;
@@ -71,13 +79,65 @@
       z-index: 3;
     }
     .controls {
-      margin-top: 16px;
-      width: min(92vw, 400px);
+      margin-top: 14px;
+      padding: 0 16px;
+      width: 100%;
+      max-width: 520px;
       display: flex;
       flex-direction: column;
       gap: 10px;
     }
-    input {
+    .zoom-panel {
+      display: none;
+      flex-direction: column;
+      gap: 6px;
+      padding: 10px 12px;
+      border-radius: 12px;
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid rgba(247, 208, 112, 0.25);
+    }
+    .zoom-hint {
+      font-size: 12px;
+      color: #cbd5e1;
+      text-align: center;
+    }
+    .zoom-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .zoom-label {
+      font-size: 13px;
+      color: var(--gold);
+      white-space: nowrap;
+      font-weight: 600;
+    }
+    .zoom-row input[type="range"] {
+      flex: 1;
+      padding: 0;
+      margin: 0;
+      border: none;
+      background: transparent;
+      accent-color: var(--gold);
+      cursor: pointer;
+    }
+    .zoom-val {
+      min-width: 44px;
+      text-align: right;
+      font-size: 13px;
+      font-variant-numeric: tabular-nums;
+      color: #f8fafc;
+    }
+    .btn-mini {
+      padding: 6px 10px;
+      border-radius: 8px;
+      font-size: 12px;
+      font-weight: 600;
+      background: rgba(255, 255, 255, 0.14);
+      color: #fff;
+      white-space: nowrap;
+    }
+    input[type="text"] {
       width: 100%;
       padding: 11px 14px;
       border-radius: 10px;
@@ -91,6 +151,9 @@
       display: grid;
       grid-template-columns: 1fr 1fr;
       gap: 10px;
+    }
+    .row.single {
+      grid-template-columns: 1fr;
     }
     button, .file-btn {
       padding: 12px 14px;
@@ -110,7 +173,7 @@
     .file-btn { background: rgba(247, 208, 112, 0.16); color: var(--gold); border: 1px dashed var(--gold); }
     input[type="file"] { display: none; }
     #status {
-      margin-top: 6px;
+      margin-top: 4px;
       font-size: 13px;
       color: #fde68a;
       text-align: center;
@@ -125,34 +188,54 @@
   <div class="stage-wrap" id="stageWrap">
     <video id="video" autoplay playsinline muted></video>
     <canvas id="canvas" width="900" height="900"></canvas>
-    <img id="frameOverlay" class="frame-overlay" src="./moon-frame.png" alt="" onerror="this.style.display='none';" />
+    <img id="frameOverlay" class="frame-overlay" src="./moon-frame.png?v=2" alt="" onerror="this.style.display='none';" />
   </div>
 
   <div class="controls">
+    <div class="zoom-panel" id="zoomPanel">
+      <div class="zoom-hint">可單指拖曳調整位置，雙指捏合或滑桿縮放大小</div>
+      <div class="zoom-row">
+        <span class="zoom-label">縮放</span>
+        <input id="zoomSlider" type="range" min="0.5" max="3" step="0.01" value="1" />
+        <span class="zoom-val" id="zoomVal">100%</span>
+        <button class="btn-mini" id="resetViewBtn" type="button">重設</button>
+      </div>
+    </div>
+
     <input id="nickname" type="text" maxlength="20" placeholder="輸入你的暱稱（選填，例如：阿明）" />
-    <div class="row">
+
+    <div class="row" id="snapRow">
       <button class="btn-gold" id="snapBtn" type="button">📸 拍照套框</button>
       <label class="file-btn" for="pickFile">🖼️ 選相簿</label>
       <input id="pickFile" type="file" accept="image/*" />
     </div>
+
     <div class="row" id="afterSnapRow" style="display:none;">
       <button class="btn-sub" id="retakeBtn" type="button">↩️ 重拍</button>
       <button class="btn-upload" id="uploadBtn" type="button">🚀 上傳互動牆</button>
     </div>
+
     <button class="btn-sub" id="saveBtn" type="button" style="display:none;">💾 下載合成照發限動</button>
     <div id="status"></div>
   </div>
 
   <script>
     const GAS_WALL_URL = "https://script.google.com/macros/s/AKfycbyDJHS553np9aVXy2oSQ5MgttSxnk98Wl3CHwembXOJwLLomdVXnnv7pyZ22KDVP1DRwQ/exec";
-    const FRAME_OVERLAY_URL = "./moon-frame.png";
+    const FRAME_OVERLAY_URL = "./moon-frame.png?v=2";
+    const MIN_ZOOM = 0.5;
+    const MAX_ZOOM = 3.0;
 
     const stageWrap = document.getElementById("stageWrap");
     const video = document.getElementById("video");
     const canvas = document.getElementById("canvas");
     const ctx = canvas.getContext("2d");
     const frameOverlay = document.getElementById("frameOverlay");
+    const zoomPanel = document.getElementById("zoomPanel");
+    const zoomSlider = document.getElementById("zoomSlider");
+    const zoomVal = document.getElementById("zoomVal");
+    const resetViewBtn = document.getElementById("resetViewBtn");
     const statusEl = document.getElementById("status");
+    const snapRow = document.getElementById("snapRow");
     const snapBtn = document.getElementById("snapBtn");
     const retakeBtn = document.getElementById("retakeBtn");
     const uploadBtn = document.getElementById("uploadBtn");
@@ -163,6 +246,24 @@
     const frameImg = new Image();
     frameImg.crossOrigin = "anonymous";
 
+    let stream = null;
+    let activeSource = null;
+    let activeW = 0;
+    let activeH = 0;
+    let zoom = 1;
+    let offsetX = 0;
+    let offsetY = 0;
+    let isUploading = false;
+
+    // 拖曳與雙指捏合狀態
+    let isDragging = false;
+    let lastX = 0;
+    let lastY = 0;
+    let pinchStartDist = 0;
+    let pinchStartZoom = 1;
+    let lastMidX = 0;
+    let lastMidY = 0;
+
     function syncFrameAspect(img) {
       if (!img.naturalWidth || !img.naturalHeight) return;
       const ratio = img.naturalWidth / img.naturalHeight;
@@ -170,6 +271,14 @@
         stageWrap.style.height = `calc(var(--stage-size) / ${ratio.toFixed(4)})`;
         canvas.width = 900;
         canvas.height = Math.round(900 / ratio);
+      } else {
+        stageWrap.style.height = "var(--stage-size)";
+        canvas.width = 900;
+        canvas.height = 900;
+      }
+      if (activeSource) {
+        clampOffsets();
+        renderCanvas();
       }
     }
 
@@ -178,9 +287,6 @@
     if (frameImg.complete && frameImg.naturalWidth > 0) {
       syncFrameAspect(frameImg);
     }
-
-    let stream = null;
-    let snappedDataUrl = "";
 
     async function initCamera() {
       if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
@@ -198,29 +304,36 @@
       }
     }
 
-    function drawCroppedSource(source, sw, sh, mirror = false) {
+    function getDrawMetrics() {
       const cw = canvas.width;
       const ch = canvas.height;
+      const baseScale = Math.max(cw / activeW, ch / activeH);
+      const drawScale = baseScale * zoom;
+      const drawW = activeW * drawScale;
+      const drawH = activeH * drawScale;
+      return { cw, ch, drawW, drawH };
+    }
+
+    function clampOffsets() {
+      if (!activeSource) return;
+      const { cw, ch, drawW, drawH } = getDrawMetrics();
+      const maxX = Math.abs(drawW - cw) / 2;
+      const maxY = Math.abs(drawH - ch) / 2;
+      offsetX = Math.max(-maxX, Math.min(maxX, offsetX));
+      offsetY = Math.max(-maxY, Math.min(maxY, offsetY));
+    }
+
+    function renderCanvas() {
+      if (!activeSource) return;
+      const { cw, ch, drawW, drawH } = getDrawMetrics();
+
       ctx.clearRect(0, 0, cw, ch);
+      ctx.fillStyle = "#0d1630";
+      ctx.fillRect(0, 0, cw, ch);
 
-      const canvasRatio = cw / ch;
-      const srcRatio = sw / sh;
-      let sx = 0, sy = 0, cropW = sw, cropH = sh;
-      if (srcRatio > canvasRatio) {
-        cropW = sh * canvasRatio;
-        sx = (sw - cropW) / 2;
-      } else {
-        cropH = sw / canvasRatio;
-        sy = (sh - cropH) / 2;
-      }
-
-      ctx.save();
-      if (mirror) {
-        ctx.translate(cw, 0);
-        ctx.scale(-1, 1);
-      }
-      ctx.drawImage(source, sx, sy, cropW, cropH, 0, 0, cw, ch);
-      ctx.restore();
+      const dx = (cw - drawW) / 2 + offsetX;
+      const dy = (ch - drawH) / 2 + offsetY;
+      ctx.drawImage(activeSource, dx, dy, drawW, drawH);
 
       if (frameImg.complete && frameImg.naturalWidth > 0) {
         ctx.drawImage(frameImg, 0, 0, cw, ch);
@@ -233,24 +346,171 @@
         ctx.stroke();
         ctx.restore();
       }
+    }
 
-      snappedDataUrl = canvas.toDataURL("image/jpeg", 0.88);
+    function markEdited() {
+      if (!isUploading) uploadBtn.disabled = false;
+    }
+
+    function setZoom(nextZoom) {
+      zoom = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, nextZoom));
+      zoomSlider.value = zoom.toFixed(2);
+      zoomVal.textContent = Math.round(zoom * 100) + "%";
+      clampOffsets();
+      renderCanvas();
+      markEdited();
+    }
+
+    function moveByScreenDelta(dxCss, dyCss) {
+      const rect = canvas.getBoundingClientRect();
+      if (!rect.width || !rect.height) return;
+      offsetX += dxCss * (canvas.width / rect.width);
+      offsetY += dyCss * (canvas.height / rect.height);
+      clampOffsets();
+      renderCanvas();
+      markEdited();
+    }
+
+    function enterEditMode(source, sw, sh, statusText) {
+      activeSource = source;
+      activeW = sw;
+      activeH = sh;
+      zoom = 1;
+      offsetX = 0;
+      offsetY = 0;
+      zoomSlider.value = "1";
+      zoomVal.textContent = "100%";
+
       video.style.display = "none";
       frameOverlay.style.display = "none";
       canvas.style.display = "block";
+      zoomPanel.style.display = "flex";
       snapBtn.style.display = "none";
+      snapRow.classList.add("single");
       afterSnapRow.style.display = "grid";
       saveBtn.style.display = "block";
       uploadBtn.disabled = false;
+
+      renderCanvas();
+      statusEl.textContent = statusText;
     }
+
+    function exportDataUrl() {
+      renderCanvas();
+      return canvas.toDataURL("image/jpeg", 0.88);
+    }
+
+    zoomSlider.addEventListener("input", () => {
+      setZoom(parseFloat(zoomSlider.value));
+    });
+
+    resetViewBtn.addEventListener("click", () => {
+      if (!activeSource) return;
+      offsetX = 0;
+      offsetY = 0;
+      setZoom(1);
+    });
+
+    // 手機觸控：單指拖曳移動、雙指捏合縮放
+    function getTouchDist(t1, t2) {
+      return Math.hypot(t2.clientX - t1.clientX, t2.clientY - t1.clientY);
+    }
+
+    canvas.addEventListener("touchstart", (e) => {
+      if (!activeSource) return;
+      e.preventDefault();
+      if (e.touches.length === 1) {
+        isDragging = true;
+        lastX = e.touches[0].clientX;
+        lastY = e.touches[0].clientY;
+      } else if (e.touches.length === 2) {
+        isDragging = false;
+        pinchStartDist = getTouchDist(e.touches[0], e.touches[1]);
+        pinchStartZoom = zoom;
+        lastMidX = (e.touches[0].clientX + e.touches[1].clientX) / 2;
+        lastMidY = (e.touches[0].clientY + e.touches[1].clientY) / 2;
+      }
+    }, { passive: false });
+
+    canvas.addEventListener("touchmove", (e) => {
+      if (!activeSource) return;
+      e.preventDefault();
+      if (e.touches.length === 1 && isDragging) {
+        const x = e.touches[0].clientX;
+        const y = e.touches[0].clientY;
+        moveByScreenDelta(x - lastX, y - lastY);
+        lastX = x;
+        lastY = y;
+      } else if (e.touches.length === 2 && pinchStartDist > 0) {
+        const dist = getTouchDist(e.touches[0], e.touches[1]);
+        const midX = (e.touches[0].clientX + e.touches[1].clientX) / 2;
+        const midY = (e.touches[0].clientY + e.touches[1].clientY) / 2;
+        offsetX += (midX - lastMidX) * (canvas.width / (canvas.getBoundingClientRect().width || 1));
+        offsetY += (midY - lastMidY) * (canvas.height / (canvas.getBoundingClientRect().height || 1));
+        lastMidX = midX;
+        lastMidY = midY;
+        setZoom(pinchStartZoom * (dist / pinchStartDist));
+      }
+    }, { passive: false });
+
+    canvas.addEventListener("touchend", (e) => {
+      if (e.touches.length === 1) {
+        isDragging = true;
+        lastX = e.touches[0].clientX;
+        lastY = e.touches[0].clientY;
+        pinchStartDist = 0;
+      } else if (e.touches.length === 0) {
+        isDragging = false;
+        pinchStartDist = 0;
+      }
+    });
+
+    // 電腦滑鼠拖曳與滾輪縮放
+    canvas.addEventListener("mousedown", (e) => {
+      if (!activeSource) return;
+      isDragging = true;
+      lastX = e.clientX;
+      lastY = e.clientY;
+    });
+
+    window.addEventListener("mousemove", (e) => {
+      if (!isDragging || !activeSource) return;
+      moveByScreenDelta(e.clientX - lastX, e.clientY - lastY);
+      lastX = e.clientX;
+      lastY = e.clientY;
+    });
+
+    window.addEventListener("mouseup", () => {
+      isDragging = false;
+    });
+
+    canvas.addEventListener("wheel", (e) => {
+      if (!activeSource) return;
+      e.preventDefault();
+      const delta = e.deltaY < 0 ? 0.08 : -0.08;
+      setZoom(zoom + delta);
+    }, { passive: false });
 
     snapBtn.addEventListener("click", () => {
       if (!video.videoWidth) {
         statusEl.textContent = "鏡頭尚未就緒，請稍候或改用「選相簿」。";
         return;
       }
-      drawCroppedSource(video, video.videoWidth, video.videoHeight, true);
-      statusEl.textContent = "已套用模板，確認後按「上傳互動牆」！";
+      // 先將當下鏡像畫面固定到離屏畫布，才能在預覽時自由縮放與拖曳
+      const snapCanvas = document.createElement("canvas");
+      snapCanvas.width = video.videoWidth;
+      snapCanvas.height = video.videoHeight;
+      const sctx = snapCanvas.getContext("2d");
+      sctx.translate(snapCanvas.width, 0);
+      sctx.scale(-1, 1);
+      sctx.drawImage(video, 0, 0);
+
+      enterEditMode(
+        snapCanvas,
+        snapCanvas.width,
+        snapCanvas.height,
+        "已套用模板，可拖曳縮放調整後按「上傳互動牆」！"
+      );
     });
 
     pickFile.addEventListener("change", (e) => {
@@ -260,8 +520,12 @@
       reader.onload = () => {
         const img = new Image();
         img.onload = () => {
-          drawCroppedSource(img, img.width, img.height, false);
-          statusEl.textContent = "已載入相簿照片，確認後按「上傳互動牆」！";
+          enterEditMode(
+            img,
+            img.naturalWidth || img.width,
+            img.naturalHeight || img.height,
+            "已載入照片，可拖曳縮放調整後按「上傳互動牆」！"
+          );
         };
         img.src = reader.result;
       };
@@ -269,28 +533,36 @@
     });
 
     retakeBtn.addEventListener("click", () => {
-      snappedDataUrl = "";
+      activeSource = null;
+      activeW = 0;
+      activeH = 0;
+      zoom = 1;
+      offsetX = 0;
+      offsetY = 0;
       pickFile.value = "";
       uploadBtn.disabled = false;
       canvas.style.display = "none";
+      zoomPanel.style.display = "none";
       video.style.display = "block";
       if (frameImg.naturalWidth > 0) frameOverlay.style.display = "block";
       snapBtn.style.display = "block";
+      snapRow.classList.remove("single");
       afterSnapRow.style.display = "none";
       saveBtn.style.display = "none";
       statusEl.textContent = "";
     });
 
     saveBtn.addEventListener("click", () => {
-      if (!snappedDataUrl) return;
+      if (!activeSource) return;
       const a = document.createElement("a");
-      a.href = snappedDataUrl;
+      a.href = exportDataUrl();
       a.download = "Moonwalker-2026.jpg";
       a.click();
     });
 
     uploadBtn.addEventListener("click", async () => {
-      if (!snappedDataUrl) return;
+      if (!activeSource || isUploading) return;
+      isUploading = true;
       uploadBtn.disabled = true;
       statusEl.textContent = "傳送中，準備升空進入夜空...";
 
@@ -301,7 +573,7 @@
           body: JSON.stringify({
             action: "uploadPhoto",
             nickname: document.getElementById("nickname").value.trim(),
-            imageBase64: snappedDataUrl
+            imageBase64: exportDataUrl()
           })
         });
         const data = await res.json();
@@ -314,6 +586,8 @@
       } catch (err) {
         statusEl.textContent = "網路錯誤，請稍後再試。";
         uploadBtn.disabled = false;
+      } finally {
+        isUploading = false;
       }
     });
 
