@@ -24,27 +24,28 @@
       z-index: 0;
     }
 
-    /* 第 1 層：漂浮頭像（在 words.png 後方） */
+    /* 第 1 層：全螢幕漂浮頭像（在 words.png 後方） */
     #sky {
       position: fixed;
       inset: 0;
       z-index: 1;
       pointer-events: none;
+      overflow: hidden;
     }
 
     .moon-node {
       position: absolute;
+      left: 0;
+      top: 0;
       border-radius: 50%;
       overflow: hidden;
       border: 2px solid rgba(255, 236, 179, 0.88);
       box-shadow:
         0 0 18px rgba(247, 208, 112, 0.52),
         0 0 38px rgba(247, 208, 112, 0.24);
-      transform: translate(-50%, -50%);
-      animation:
-        floatDrift var(--dur, 18s) ease-in-out infinite alternate,
-        moonFadeIn 0.8s ease both;
+      transform-origin: center center;
       will-change: transform, opacity;
+      animation: moonFadeIn 0.8s ease both;
     }
     .moon-node img {
       width: 100%;
@@ -69,11 +70,6 @@
       from { opacity: 0; }
       to   { opacity: 0.96; }
     }
-    @keyframes floatDrift {
-      0%   { transform: translate(-50%, -50%) translate(0px, 0px) scale(1); }
-      50%  { transform: translate(-50%, -50%) translate(var(--dx, 24px), var(--dy, -26px)) scale(1.06); }
-      100% { transform: translate(-50%, -50%) translate(calc(var(--dx, 24px) * -0.75), calc(var(--dy, -26px) * 0.75)) scale(0.96); }
-    }
 
     /* 第 2 層：去背第一層資訊圖（words.png） */
     #words {
@@ -85,7 +81,6 @@
       object-position: center;
       z-index: 2;
       pointer-events: none;
-      /* 淡暗陰影讓頭像飄到字後方時文字仍清晰；不需要可刪除此行 */
       filter: drop-shadow(0 2px 10px rgba(4, 8, 20, 0.65));
     }
 
@@ -197,6 +192,11 @@
     const SPOTLIGHT_HOLD_MS = 2600; // 中央停留約 2.6 秒（含淡出共約 3 秒）
     const SPOTLIGHT_OUT_MS = 400;
 
+    // 漂流參數（可依現場投影畫面手感微調）
+    const SPEED_MIN = 28; // 慢速 px/秒
+    const SPEED_MAX = 60; // 快速 px/秒
+    const EDGE_MODE = "bounce"; // "bounce" = 邊緣反彈；"wrap" = 穿出螢幕從對側飄入
+
     const sky = document.getElementById("sky");
     const hud = document.getElementById("hud");
     const spotlight = document.getElementById("spotlight");
@@ -204,13 +204,14 @@
     const spotName = document.getElementById("spotName");
 
     const seenIds = new Set();
-    const nodeMap = new Map();
+    const nodeMap = new Map(); // id -> { el, x, y, vx, vy, r, size, phase }
     const spotlightQueue = [];
     let currentActiveIds = new Set();
     let isFirstLoad = true;
     let isSpotlighting = false;
     let currentSpotlightId = null;
     let latestPhoto = null;
+    let lastFrameTime = performance.now();
 
     // 快捷鍵：H 隱藏/顯示提示；T 用最新照片預覽中央登場動畫
     window.addEventListener("keydown", (e) => {
@@ -221,27 +222,44 @@
       }
     });
 
-    function createMoonNode(photo) {
+    // 視窗縮放或切換全螢幕時，自動把頭像限制在新範圍內
+    window.addEventListener("resize", () => {
+      const vw = window.innerWidth || 1280;
+      const vh = window.innerHeight || 720;
+      for (const m of nodeMap.values()) {
+        m.x = Math.max(m.r, Math.min(vw - m.r, m.x));
+        m.y = Math.max(m.r, Math.min(vh - m.r, m.y));
+      }
+    });
+
+    function createMoonNode(photo, opts = {}) {
       if (nodeMap.has(photo.id)) return;
-      const base = Math.max(88, Math.min(168, window.innerWidth * 0.095));
+      const vw = window.innerWidth || 1280;
+      const vh = window.innerHeight || 720;
+      const base = Math.max(88, Math.min(168, vw * 0.095));
       const size = Math.round(base * (0.78 + Math.random() * 0.44));
-      // 讓頭像分佈在整片星空區，稍微避開最底部樹林/湖面邊緣
-      const x = 7 + Math.random() * 86;
-      const y = 9 + Math.random() * 68;
-      const dx = (Math.random() > 0.5 ? 1 : -1) * (18 + Math.random() * 34) + "px";
-      const dy = (Math.random() > 0.5 ? 1 : -1) * (16 + Math.random() * 28) + "px";
-      const dur = (14 + Math.random() * 14).toFixed(1) + "s";
+      const r = size / 2;
+
+      // fromCenter：新照片結束特寫後，從螢幕正中央朝隨機方向飄出
+      const x = opts.fromCenter
+        ? vw / 2
+        : r + Math.random() * Math.max(0, vw - size);
+      const y = opts.fromCenter
+        ? vh / 2
+        : r + Math.random() * Math.max(0, vh - size);
+
+      const angle = Math.random() * Math.PI * 2;
+      const speed = SPEED_MIN + Math.random() * (SPEED_MAX - SPEED_MIN);
+      const vx = Math.cos(angle) * speed;
+      const vy = Math.sin(angle) * speed;
+      const phase = Math.random() * Math.PI * 2;
 
       const el = document.createElement("div");
       el.className = "moon-node";
       el.dataset.id = photo.id;
       el.style.width = size + "px";
       el.style.height = size + "px";
-      el.style.left = x + "%";
-      el.style.top = y + "%";
-      el.style.setProperty("--dx", dx);
-      el.style.setProperty("--dy", dy);
-      el.style.setProperty("--dur", dur);
+      el.style.transform = `translate3d(${x - r}px, ${y - r}px, 0) scale(1)`;
 
       const img = document.createElement("img");
       img.src = photo.url;
@@ -257,7 +275,48 @@
       }
 
       sky.appendChild(el);
-      nodeMap.set(photo.id, el);
+      nodeMap.set(photo.id, { el, x, y, vx, vy, r, size, phase });
+    }
+
+    // 全螢幕連續漂流主迴圈
+    function animateSky(now) {
+      const dt = Math.min((now - lastFrameTime) / 1000, 0.05);
+      lastFrameTime = now;
+
+      const vw = window.innerWidth || 1280;
+      const vh = window.innerHeight || 720;
+
+      for (const m of nodeMap.values()) {
+        m.x += m.vx * dt;
+        m.y += m.vy * dt;
+
+        if (EDGE_MODE === "wrap") {
+          if (m.x < -m.r) m.x = vw + m.r;
+          else if (m.x > vw + m.r) m.x = -m.r;
+          if (m.y < -m.r) m.y = vh + m.r;
+          else if (m.y > vh + m.r) m.y = -m.r;
+        } else {
+          if (m.x <= m.r) {
+            m.x = m.r;
+            m.vx = Math.abs(m.vx);
+          } else if (m.x >= vw - m.r) {
+            m.x = vw - m.r;
+            m.vx = -Math.abs(m.vx);
+          }
+          if (m.y <= m.r) {
+            m.y = m.r;
+            m.vy = Math.abs(m.vy);
+          } else if (m.y >= vh - m.r) {
+            m.y = vh - m.r;
+            m.vy = -Math.abs(m.vy);
+          }
+        }
+
+        const pulse = 1 + Math.sin(now * 0.0012 + m.phase) * 0.05;
+        m.el.style.transform = `translate3d(${(m.x - m.r).toFixed(2)}px, ${(m.y - m.r).toFixed(2)}px, 0) scale(${pulse.toFixed(4)})`;
+      }
+
+      requestAnimationFrame(animateSky);
     }
 
     function preloadImage(url, timeoutMs = 1500) {
@@ -285,14 +344,13 @@
       spotImg.src = photo.url;
       spotName.textContent = `✨ ${photo.nickname || "夢醒者"} 加入夜空`;
       spotlight.classList.remove("leaving");
-      // 重新觸發 CSS 進場動畫
       void spotlight.offsetWidth;
       spotlight.classList.add("show");
 
       setTimeout(() => {
-        // 特寫開始退場時，同步把頭像放進 words.png 後方的 #sky 開始飄浮
+        // 特寫開始退場時，從畫面中央放進 words.png 後方的 #sky 並向隨機方向飄開
         if (!isTest && currentActiveIds.has(photo.id)) {
-          createMoonNode(photo);
+          createMoonNode(photo, { fromCenter: true });
         }
         spotlight.classList.add("leaving");
 
@@ -329,9 +387,9 @@
         }
 
         // 同步移除已在試算表改為「隱藏」或超出上限的頭像
-        for (const [id, el] of nodeMap.entries()) {
+        for (const [id, m] of nodeMap.entries()) {
           if (!activeIds.has(id)) {
-            el.remove();
+            m.el.remove();
             nodeMap.delete(id);
           }
         }
@@ -344,7 +402,6 @@
             seenIds.add(p.id);
             createMoonNode(p);
           } else if (!seenIds.has(p.id)) {
-            // 新上傳：先排隊在最上層中央顯示 2~3 秒，結束後才進入後方 #sky
             seenIds.add(p.id);
             spotlightQueue.push(p);
           } else if (
@@ -363,6 +420,7 @@
       }
     }
 
+    requestAnimationFrame(animateSky);
     pollWall();
     setInterval(pollWall, POLL_MS);
   </script>
