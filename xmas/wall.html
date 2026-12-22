@@ -2,14 +2,28 @@
 <html lang="zh-Hant">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <title>Moonwalker 互動月亮牆</title>
   <style>
+    :root {
+      /* === words.png 位置與大小微調 ===
+         shift-x：正值往右移、負值往左移（例如 3.5%）
+         shift-y：正值往下移、負值往上移
+         scale：縮放比例（例如 0.94 可讓左側明信片離邊緣遠一點） */
+      --words-shift-x: 0%;
+      --words-shift-y: 0%;
+      --words-scale: 1;
+    }
+
     * { box-sizing: border-box; }
     html, body {
       margin: 0;
+      padding: 0;
       width: 100%;
       height: 100%;
+      height: 100dvh;
       overflow: hidden;
       background: #060b18;
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
@@ -71,24 +85,36 @@
       to   { opacity: 0.96; }
     }
 
-    /* 第 2 層：去背第一層資訊圖（words.png） */
-    #words {
+    /* 第 2 層：以 Flexbox 容器強制置中的資訊圖層（words.png） */
+    #wordsLayer {
       position: fixed;
       inset: 0;
+      z-index: 2;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      pointer-events: none;
+      overflow: hidden;
+    }
+    #words {
+      display: block;
       width: 100%;
       height: 100%;
+      max-width: 100%;
+      max-height: 100%;
       object-fit: contain;
-      object-position: center;
-      z-index: 2;
-      pointer-events: none;
+      object-position: center center;
+      transform: translate(var(--words-shift-x), var(--words-shift-y)) scale(var(--words-scale));
+      transform-origin: center center;
       filter: drop-shadow(0 2px 10px rgba(4, 8, 20, 0.65));
+      will-change: transform;
     }
 
     /* 第 3 層：左上角提示膠囊（按 H 隱藏/顯示） */
     .hud {
       position: fixed;
-      top: 16px;
-      left: 20px;
+      top: max(16px, env(safe-area-inset-top));
+      left: max(20px, env(safe-area-inset-left));
       z-index: 3;
       padding: 7px 14px;
       border-radius: 999px;
@@ -170,12 +196,91 @@
       from { transform: scale(1); opacity: 1; }
       to   { transform: scale(0.32); opacity: 0; }
     }
+
+    /* ?debug=1 專用：垂直中線與微調面板 */
+    .debug-guide {
+      display: none;
+      position: fixed;
+      top: 0; bottom: 0; left: 50%;
+      width: 0;
+      border-left: 2px dashed rgba(247, 208, 112, 0.85);
+      z-index: 25;
+      pointer-events: none;
+    }
+    .debug-panel {
+      display: none;
+      position: fixed;
+      right: 16px;
+      bottom: max(18px, env(safe-area-inset-bottom));
+      z-index: 30;
+      width: min(320px, 90vw);
+      padding: 12px 14px;
+      border-radius: 14px;
+      background: rgba(6, 11, 24, 0.88);
+      border: 1px solid rgba(247, 208, 112, 0.6);
+      color: #f8fafc;
+      font-size: 13px;
+      backdrop-filter: blur(8px);
+      flex-direction: column;
+      gap: 8px;
+    }
+    .debug-panel.open { display: flex; }
+    .debug-guide.open { display: block; }
+    .debug-title {
+      font-weight: 700;
+      color: #f7d070;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .debug-row {
+      display: grid;
+      grid-template-columns: 70px 1fr 48px;
+      align-items: center;
+      gap: 8px;
+    }
+    .debug-row input[type="range"] {
+      width: 100%;
+      accent-color: #f7d070;
+    }
+    .debug-val {
+      text-align: right;
+      font-variant-numeric: tabular-nums;
+      color: #fde68a;
+    }
+    .debug-code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 11px;
+      padding: 6px 8px;
+      border-radius: 8px;
+      background: rgba(255, 255, 255, 0.08);
+      color: #cbd5e1;
+      line-height: 1.5;
+      white-space: pre-wrap;
+    }
+    .debug-actions {
+      display: flex;
+      gap: 8px;
+    }
+    .debug-actions button {
+      flex: 1;
+      padding: 6px 10px;
+      border: none;
+      border-radius: 8px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    #dbgCopy { background: #f7d070; color: #0b1224; }
+    #dbgReset { background: rgba(255, 255, 255, 0.16); color: #fff; }
   </style>
 </head>
 <body>
   <div id="bg"></div>
   <div id="sky"></div>
-  <img id="words" src="./words.png?v=2" alt="活動資訊" />
+  <div id="wordsLayer">
+    <img id="words" src="./words.png?v=2" alt="活動資訊" />
+  </div>
   <div class="hud" id="hud">🌙 掃碼自拍，讓你的月亮升空</div>
 
   <div id="spotlight">
@@ -185,17 +290,46 @@
     </div>
   </div>
 
+  <!-- ?debug=1 對位微調工具 -->
+  <div class="debug-guide" id="dbgGuide"></div>
+  <div class="debug-panel" id="dbgPanel">
+    <div class="debug-title">
+      <span>words.png 對位微調</span>
+      <span>（黃線＝畫面正中央）</span>
+    </div>
+    <div class="debug-row">
+      <label for="dbgX">左右偏移</label>
+      <input id="dbgX" type="range" min="-15" max="15" step="0.5" value="0" />
+      <span class="debug-val" id="dbgXVal">0%</span>
+    </div>
+    <div class="debug-row">
+      <label for="dbgY">上下偏移</label>
+      <input id="dbgY" type="range" min="-15" max="15" step="0.5" value="0" />
+      <span class="debug-val" id="dbgYVal">0%</span>
+    </div>
+    <div class="debug-row">
+      <label for="dbgS">縮放比例</label>
+      <input id="dbgS" type="range" min="0.7" max="1.15" step="0.01" value="1" />
+      <span class="debug-val" id="dbgSVal">1.00</span>
+    </div>
+    <div class="debug-code" id="dbgCode"></div>
+    <div class="debug-actions">
+      <button id="dbgReset" type="button">重設為 0</button>
+      <button id="dbgCopy" type="button">複製 CSS 數值</button>
+    </div>
+  </div>
+
   <script>
     const GAS_WALL_URL = "https://script.google.com/macros/s/AKfycbyDJHS553np9aVXy2oSQ5MgttSxnk98Wl3CHwembXOJwLLomdVXnnv7pyZ22KDVP1DRwQ/exec";
     const POLL_MS = 5000;
     const MAX_VISIBLE = 36;
-    const SPOTLIGHT_HOLD_MS = 2600; // 中央停留約 2.6 秒（含淡出共約 3 秒）
+    const SPOTLIGHT_HOLD_MS = 2600;
     const SPOTLIGHT_OUT_MS = 400;
 
-    // 漂流參數（可依現場投影畫面手感微調）
-    const SPEED_MIN = 28; // 慢速 px/秒
-    const SPEED_MAX = 60; // 快速 px/秒
-    const EDGE_MODE = "bounce"; // "bounce" = 邊緣反彈；"wrap" = 穿出螢幕從對側飄入
+    // 漂流參數
+    const SPEED_MIN = 28;
+    const SPEED_MAX = 60;
+    const EDGE_MODE = "bounce";
 
     const sky = document.getElementById("sky");
     const hud = document.getElementById("hud");
@@ -204,7 +338,7 @@
     const spotName = document.getElementById("spotName");
 
     const seenIds = new Set();
-    const nodeMap = new Map(); // id -> { el, x, y, vx, vy, r, size, phase }
+    const nodeMap = new Map();
     const spotlightQueue = [];
     let currentActiveIds = new Set();
     let isFirstLoad = true;
@@ -213,7 +347,7 @@
     let latestPhoto = null;
     let lastFrameTime = performance.now();
 
-    // 快捷鍵：H 隱藏/顯示提示；T 用最新照片預覽中央登場動畫
+    // 快捷鍵：H 隱藏/顯示提示；T 預覽中央登場動畫
     window.addEventListener("keydown", (e) => {
       const k = e.key.toLowerCase();
       if (k === "h") hud.classList.toggle("hidden");
@@ -222,15 +356,71 @@
       }
     });
 
-    // 視窗縮放或切換全螢幕時，自動把頭像限制在新範圍內
-    window.addEventListener("resize", () => {
+    // ?debug=1 啟用對位微調滑桿與中央虛線
+    if (new URLSearchParams(location.search).get("debug") === "1") {
+      const guide = document.getElementById("dbgGuide");
+      const panel = document.getElementById("dbgPanel");
+      const dbgX = document.getElementById("dbgX");
+      const dbgY = document.getElementById("dbgY");
+      const dbgS = document.getElementById("dbgS");
+      const dbgXVal = document.getElementById("dbgXVal");
+      const dbgYVal = document.getElementById("dbgYVal");
+      const dbgSVal = document.getElementById("dbgSVal");
+      const dbgCode = document.getElementById("dbgCode");
+      const dbgReset = document.getElementById("dbgReset");
+      const dbgCopy = document.getElementById("dbgCopy");
+
+      const cs = getComputedStyle(document.documentElement);
+      dbgX.value = parseFloat(cs.getPropertyValue("--words-shift-x")) || 0;
+      dbgY.value = parseFloat(cs.getPropertyValue("--words-shift-y")) || 0;
+      dbgS.value = parseFloat(cs.getPropertyValue("--words-scale")) || 1;
+
+      function applyDebug() {
+        const x = parseFloat(dbgX.value);
+        const y = parseFloat(dbgY.value);
+        const s = parseFloat(dbgS.value);
+        document.documentElement.style.setProperty("--words-shift-x", `${x}%`);
+        document.documentElement.style.setProperty("--words-shift-y", `${y}%`);
+        document.documentElement.style.setProperty("--words-scale", `${s}`);
+        dbgXVal.textContent = `${x}%`;
+        dbgYVal.textContent = `${y}%`;
+        dbgSVal.textContent = s.toFixed(2);
+        dbgCode.textContent =
+          `--words-shift-x: ${x}%;\n--words-shift-y: ${y}%;\n--words-scale: ${s.toFixed(2)};`;
+      }
+
+      [dbgX, dbgY, dbgS].forEach((el) => el.addEventListener("input", applyDebug));
+      dbgReset.addEventListener("click", () => {
+        dbgX.value = 0; dbgY.value = 0; dbgS.value = 1;
+        applyDebug();
+      });
+      dbgCopy.addEventListener("click", async () => {
+        try {
+          await navigator.clipboard.writeText(dbgCode.textContent);
+          dbgCopy.textContent = "已複製！";
+          setTimeout(() => { dbgCopy.textContent = "複製 CSS 數值"; }, 1200);
+        } catch (err) {
+          dbgCopy.textContent = "請手動抄寫";
+        }
+      });
+
+      guide.classList.add("open");
+      panel.classList.add("open");
+      applyDebug();
+    }
+
+    // 視窗縮放或進出全螢幕時，自動把頭像收回新可視範圍
+    function clampNodesToViewport() {
       const vw = window.innerWidth || 1280;
       const vh = window.innerHeight || 720;
       for (const m of nodeMap.values()) {
         m.x = Math.max(m.r, Math.min(vw - m.r, m.x));
         m.y = Math.max(m.r, Math.min(vh - m.r, m.y));
       }
-    });
+    }
+    window.addEventListener("resize", clampNodesToViewport);
+    document.addEventListener("fullscreenchange", () => setTimeout(clampNodesToViewport, 80));
+    document.addEventListener("webkitfullscreenchange", () => setTimeout(clampNodesToViewport, 80));
 
     function createMoonNode(photo, opts = {}) {
       if (nodeMap.has(photo.id)) return;
@@ -240,7 +430,6 @@
       const size = Math.round(base * (0.78 + Math.random() * 0.44));
       const r = size / 2;
 
-      // fromCenter：新照片結束特寫後，從螢幕正中央朝隨機方向飄出
       const x = opts.fromCenter
         ? vw / 2
         : r + Math.random() * Math.max(0, vw - size);
@@ -278,7 +467,6 @@
       nodeMap.set(photo.id, { el, x, y, vx, vy, r, size, phase });
     }
 
-    // 全螢幕連續漂流主迴圈
     function animateSky(now) {
       const dt = Math.min((now - lastFrameTime) / 1000, 0.05);
       lastFrameTime = now;
@@ -348,7 +536,6 @@
       spotlight.classList.add("show");
 
       setTimeout(() => {
-        // 特寫開始退場時，從畫面中央放進 words.png 後方的 #sky 並向隨機方向飄開
         if (!isTest && currentActiveIds.has(photo.id)) {
           createMoonNode(photo, { fromCenter: true });
         }
@@ -386,7 +573,6 @@
           latestPhoto = visiblePhotos[visiblePhotos.length - 1];
         }
 
-        // 同步移除已在試算表改為「隱藏」或超出上限的頭像
         for (const [id, m] of nodeMap.entries()) {
           if (!activeIds.has(id)) {
             m.el.remove();
